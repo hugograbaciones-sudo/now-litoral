@@ -145,7 +145,7 @@
 
   /* ---------- Piezas HTML ---------- */
   function marcador(it) {
-    return `<div class="media media--vacio cat-${esc(it.categoria)}" aria-hidden="true"><span>${esc(it.medio.charAt(0).toUpperCase())}</span></div>`;
+    return `<div class="media media--vacio cat-${esc(it.categoria)}" aria-hidden="true"></div>`;
   }
   function media(it) {
     if (!it.imagen) return marcador(it);
