@@ -130,7 +130,8 @@ def categorias_noticia(fuente, entrada, titulo):
     )
     if any(texto_normalizado(valor) in ETIQUETAS_POLITICAS for valor in valores):
         categorias.append("Política")
-    if TERMINOS_POLITICOS.search(texto_normalizado(titulo)):
+    titulo_normalizado = texto_normalizado(titulo)
+    if TERMINOS_POLITICOS.search(titulo_normalizado) and not re.search(r"\b(?:astrologia|horoscopo)\b", titulo_normalizado):
         categorias.append("Política")
     return list(dict.fromkeys(categorias))
 
