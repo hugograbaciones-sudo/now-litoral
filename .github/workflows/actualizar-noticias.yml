@@ -1,4 +1,5 @@
 name: Actualizar noticias
+
 on:
   workflow_dispatch:
   schedule:
@@ -6,32 +7,85 @@ on:
       timezone: "America/Argentina/Buenos_Aires"
     - cron: "0 18 * * *"
       timezone: "America/Argentina/Buenos_Aires"
+
 permissions:
   contents: write
+
 concurrency:
   group: actualizar-noticias
   cancel-in-progress: false
+
 jobs:
-  actualizar:
+  publicar:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: scraper/requirements.txt
+
       - name: Instalar dependencias
-        run: python -m pip install -r scraper/requirements.txt
-      - name: Recopilar feeds
-        run: python scraper/actualizar_noticias.py
-      - name: Guardar noticias actualizadas
+        run: pip install -r scraper/requirements.txt
+
+      - name: Reunir titulares RSS autorizados
+        run: python scraper/publicar_noticias.py
+
+      - name: Validar el JSON generado
         run: |
+          python - <<'PY'
+          import json, os, sys, time, urllib.request
+          ruta = "web/data/noticias.json"
+          try:
+              datos = json.load(open(ruta, encoding="utf-8"))
+          except (OSError, ValueError) as e:
+              sys.exit(f"{ruta}: no es un JSON valido ({e}). No se publica.")
+          lista = datos.get("noticias")
+          if not isinstance(lista, list) or not lista:
+              sys.exit("El archivo no tiene noticias. No se publica una portada vacia.")
+          if not datos.get("generado_en"):
+              sys.exit("Falta la fecha de actualizacion (generado_en). No se publica.")
+          if any(not n.get("titulo") or not n.get("enlace") for n in lista):
+              sys.exit("Hay noticias sin titulo o sin enlace. No se publica.")
+          print(f"JSON valido: {len(lista)} noticias, generado_en {datos['generado_en']}")
+          repo = os.environ["GITHUB_REPOSITORY"]
+          url = os.environ.get("URL_PUBLICADA", f"https://raw.githubusercontent.com/{repo}/datos/noticias.json?v={int(time.time())}")
+          try:
+              with urllib.request.urlopen(url, timeout=20) as r:
+                  anterior = json.load(r).get("noticias", [])
+          except Exception as e:
+              print(f"No hay publicacion anterior para comparar ({type(e).__name__}); se continua.")
+              anterior = []
+          if len(anterior) >= 20 and len(lista) < len(anterior) * 0.5:
+              sys.exit(f"La nueva edicion tiene {len(lista)} noticias y la publicada {len(anterior)}. No se pisa contenido valido.")
+          print(f"Comparacion con lo publicado: {len(anterior)} antes, {len(lista)} ahora. OK.")
+          PY
+
+      - name: Publicar el JSON en la rama datos
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin datos >/dev/null 2>&1; then
+            git fetch --depth=1 origin datos
+            AJENOS="$(git ls-tree -r --name-only FETCH_HEAD | grep -v -x -E 'noticias\.json|LEEME\.txt' || true)"
+            if [ -n "$AJENOS" ] && ! git ls-remote --exit-code --heads origin datos-respaldo >/dev/null 2>&1; then
+              echo "La rama datos tenia otros archivos: se guarda una copia en datos-respaldo"
+              git push origin FETCH_HEAD:refs/heads/datos-respaldo
+            fi
+          fi
+          rm -rf datos-publicar
+          mkdir datos-publicar
+          cp web/data/noticias.json datos-publicar/noticias.json
+          printf '%s\n' 'Rama generada automaticamente por el workflow "Actualizar noticias". No editar a mano.' > datos-publicar/LEEME.txt
+          cd datos-publicar
+          git init -q -b datos
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web/data/noticias.json web/data/informe_actualizacion.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Actualizar noticias RSS"
-            git push
-          fi
+          git add -A
+          git commit -q -m "Datos de noticias $(TZ=America/Argentina/Buenos_Aires date '+%Y-%m-%d %H:%M')"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin datos
