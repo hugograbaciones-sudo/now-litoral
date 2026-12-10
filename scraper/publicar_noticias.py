@@ -95,7 +95,7 @@ def categoria(fuente):
 
 
 def imagen_de_entrada(entrada):
-    """Toma una imagen que el propio feed adjunta; no rastrea páginas de notas."""
+    """Toma una imagen que el propio feed adjunta."""
     enlace = entrada.get("link", "")
     for campo in ("media_thumbnail", "media_content", "enclosures", "image"):
         valores = entrada.get(campo) or []
@@ -116,7 +116,9 @@ def imagen_de_entrada(entrada):
             if campo == "enclosures" and not re.search(r"\.(?:avif|gif|jpe?g|png|webp)(?:[?#]|$)", str(url), re.I):
                 continue
             candidato = urljoin(enlace, html.unescape(str(url).strip()))
-            if urlparse(candidato).scheme in ("http", "https"):
+            if candidato.startswith("http://"):
+                candidato = "https://" + candidato[7:]
+            if urlparse(candidato).scheme == "https":
                 return candidato
 
     for campo in ("content", "summary", "description"):
@@ -131,8 +133,38 @@ def imagen_de_entrada(entrada):
             match = re.search(r"(?is)<img\b[^>]*?\b(?:src|data-src|data-original)\s*=\s*(['\"])(.*?)\1", fragmento)
             if match:
                 candidato = urljoin(enlace, html.unescape(match.group(2).strip()))
-                if urlparse(candidato).scheme in ("http", "https"):
+                if candidato.startswith("http://"):
+                    candidato = "https://" + candidato[7:]
+                if urlparse(candidato).scheme == "https":
                     return candidato
+    return None
+
+
+def imagen_original(url):
+    """Lee og:image del artículo original, respetando robots.txt y límites breves."""
+    if permiso_robots(url) is False:
+        return None
+    try:
+        respuesta = sesion.get(url, timeout=(3, 5), headers={"Accept": "text/html,application/xhtml+xml"})
+        if respuesta.status_code != 200 or "html" not in respuesta.headers.get("content-type", "").lower():
+            return None
+        for tag in re.findall(r"(?is)<meta\b[^>]*>", respuesta.text[:700000]):
+            atributos = {}
+            for nombre, comilla, valor in re.findall(r"""(?is)([\w:-]+)\s*=\s*(['\"])(.*?)\2""", tag):
+                atributos[nombre.lower()] = html.unescape(valor.strip())
+            propiedad = (atributos.get("property") or atributos.get("name") or atributos.get("itemprop") or "").lower()
+            if propiedad not in ("og:image", "og:image:url", "twitter:image", "twitter:image:src"):
+                continue
+            contenido = atributos.get("content", "")
+            if not contenido:
+                continue
+            candidato = urljoin(respuesta.url, contenido)
+            if candidato.startswith("http://"):
+                candidato = "https://" + candidato[7:]
+            if urlparse(candidato).scheme == "https":
+                return candidato
+    except (requests.RequestException, ValueError, TypeError):
+        return None
     return None
 
 
@@ -204,6 +236,15 @@ def main():
         time.sleep(0.25)
     noticias.sort(key=lambda x: x.get("publicado_en") or "", reverse=True)
     noticias = noticias[:MAX_NOTICIAS]
+    imagenes_encontradas = 0
+    for item in noticias[:36]:
+        if item.get("imagen"):
+            continue
+        item["imagen"] = imagen_original(item["enlace"])
+        if item["imagen"]:
+            imagenes_encontradas += 1
+        time.sleep(0.15)
+    print(f"Fotos originales encontradas: {imagenes_encontradas}")
     if not noticias and SALIDA.exists():
         anterior = json.loads(SALIDA.read_text(encoding="utf-8"))
         if anterior.get("noticias"):
