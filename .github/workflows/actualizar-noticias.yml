@@ -3,9 +3,9 @@ name: Actualizar noticias
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 8 * * *"
+    - cron: "15 8 * * *"
       timezone: "America/Argentina/Buenos_Aires"
-    - cron: "0 18 * * *"
+    - cron: "15 18 * * *"
       timezone: "America/Argentina/Buenos_Aires"
 
 permissions:
