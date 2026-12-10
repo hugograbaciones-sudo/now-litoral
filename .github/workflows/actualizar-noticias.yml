@@ -5,7 +5,11 @@ on:
   schedule:
     - cron: "15 8 * * *"
       timezone: "America/Argentina/Buenos_Aires"
+    - cron: "30 8 * * *"
+      timezone: "America/Argentina/Buenos_Aires"
     - cron: "15 18 * * *"
+      timezone: "America/Argentina/Buenos_Aires"
+    - cron: "30 18 * * *"
       timezone: "America/Argentina/Buenos_Aires"
 
 permissions:
@@ -28,13 +32,47 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Omitir reintento si ya se actualizó esta franja
+        id: freshness
+        if: github.event_name == 'schedule' && (github.event.schedule == '30 8 * * *' || github.event.schedule == '30 18 * * *')
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          zona = ZoneInfo("America/Argentina/Buenos_Aires")
+          ahora = datetime.now(zona)
+          cron = os.environ.get("SCHEDULE", "")
+          inicio = 8 if cron == "30 8 * * *" else 18
+          repo = os.environ["GITHUB_REPOSITORY"]
+          url = f"https://raw.githubusercontent.com/{repo}/datos/noticias.json?check={int(ahora.timestamp())}"
+          actualizado = False
+          try:
+              solicitud = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "NOW-LITORAL-schedule-check"})
+              with urllib.request.urlopen(solicitud, timeout=15) as respuesta:
+                  datos = json.load(respuesta)
+              publicado = datetime.fromisoformat(datos["generado_en"].replace("Z", "+00:00")).astimezone(zona)
+              actualizado = publicado.date() == ahora.date() and publicado.hour >= inicio
+              print(f"Publicado: {publicado.isoformat()} | franja: {inicio:02d}:00 | ya actualizado: {actualizado}")
+          except Exception as error:
+              print(f"No se pudo comprobar la publicación anterior ({type(error).__name__}); se ejecutará el reintento.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as salida:
+              salida.write(f"skip={'true' if actualizado else 'false'}\n")
+          PY
+
       - name: Instalar dependencias
+        if: steps.freshness.outputs.skip != 'true'
         run: pip install -r scraper/requirements.txt
 
       - name: Reunir titulares RSS autorizados
+        if: steps.freshness.outputs.skip != 'true'
         run: python scraper/publicar_noticias.py
 
       - name: Validar el JSON generado
+        if: steps.freshness.outputs.skip != 'true'
         run: |
           python - <<'PY'
           import json, os, sys, time, urllib.request
@@ -65,6 +103,7 @@ jobs:
           PY
 
       - name: Publicar el JSON en la rama datos
+        if: steps.freshness.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
