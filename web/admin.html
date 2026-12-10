@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071a31">
+  <title>Administración · NOW LITORAL</title>
+  <link rel="stylesheet" href="admin.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="admin.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <a class="back" href="./">← Volver a NOW LITORAL</a>
+    <header class="brand">
+      <div class="mark">NOW <span>LITORAL</span></div>
+      <div><p>ADMINISTRACIÓN</p><h1>Panel de contenidos</h1></div>
+    </header>
+
+    <div id="setup-message" class="notice" hidden></div>
+    <div id="status-message" class="status" role="status" hidden></div>
+
+    <section id="login-panel" class="login card">
+      <p class="eyebrow">ACCESO PRIVADO</p>
+      <h2>Ingresá para administrar</h2>
+      <p>Solo las cuentas habilitadas pueden publicar noticias y avisos.</p>
+      <form id="login-form">
+        <label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label>
+        <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="button primary" type="submit">Iniciar sesión</button>
+      </form>
+    </section>
+
+    <section id="admin-panel" hidden>
+      <div class="toolbar card">
+        <div><p class="eyebrow">CONTENIDO DEL SITIO</p><h2>Administración</h2></div>
+        <button id="signout" class="button secondary" type="button">Cerrar sesión</button>
+      </div>
+      <nav class="tabs" aria-label="Secciones del panel">
+        <button class="tab active" data-view="news-view" type="button">Noticias</button>
+        <button class="tab" data-view="ads-view" type="button">Publicidad</button>
+      </nav>
+
+      <section id="news-view" class="view">
+        <div class="columns">
+          <form id="news-form" class="card editor">
+            <input name="id" type="hidden">
+            <div class="section-title"><div><p class="eyebrow">NUEVO CONTENIDO</p><h2 id="news-form-title">Cargar noticia</h2></div><button class="text-button" id="news-reset" type="button">Limpiar</button></div>
+            <label>Título<input name="title" maxlength="180" required></label>
+            <div class="pair">
+              <label>Sección<select name="category"><option>Locales</option><option>Entre Ríos</option><option>Argentina</option><option>Política</option><option>Economía</option><option>Sociedad</option><option>Deportes</option><option>Tecnología</option><option>Cultura</option><option>Mundo</option></select></label>
+              <label>Estado<select name="status"><option value="published">Publicada</option><option value="draft">Borrador</option></select></label>
+            </div>
+            <label>Resumen<textarea name="summary" rows="3" maxlength="500" required></textarea></label>
+            <label>Texto completo<textarea name="content" rows="5"></textarea></label>
+            <label>Enlace a la fuente<input name="source_url" type="url" placeholder="https://"></label>
+            <label>Imagen de la noticia<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+            <div class="actions"><button class="button primary" type="submit">Guardar noticia</button></div>
+          </form>
+          <section class="card listing"><div class="section-title"><div><p class="eyebrow">PUBLICACIONES</p><h2>Noticias cargadas</h2></div><button id="refresh-news" class="text-button" type="button">Actualizar</button></div><div id="news-list" class="items"></div></section>
+        </div>
+      </section>
+
+      <section id="ads-view" class="view" hidden>
+        <div class="columns">
+          <form id="ad-form" class="card editor">
+            <input name="id" type="hidden">
+            <div class="section-title"><div><p class="eyebrow">AVISO GRÁFICO</p><h2 id="ad-form-title">Subir publicidad</h2></div><button class="text-button" id="ad-reset" type="button">Limpiar</button></div>
+            <label>Nombre del comercio o campaña<input name="title" maxlength="180" required></label>
+            <label>Texto breve<textarea name="description" rows="3" maxlength="500"></textarea></label>
+            <label>Flyer o imagen<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+            <label>Enlace al comercio o promoción<input name="target_url" type="url" placeholder="https://"></label>
+            <div class="pair">
+              <label>Ubicación<select name="placement"><option value="top">Franja principal</option><option value="sidebar">Columna lateral</option><option value="footer">Parte inferior</option></select></label>
+              <label>Estado<select name="is_active"><option value="true">Visible</option><option value="false">Pausada</option></select></label>
+            </div>
+            <div class="pair">
+              <label>Mostrar desde<input name="starts_at" type="datetime-local"></label>
+              <label>Mostrar hasta<input name="ends_at" type="datetime-local"></label>
+            </div>
+            <div class="actions"><button class="button primary" type="submit">Guardar publicidad</button></div>
+          </form>
+          <section class="card listing"><div class="section-title"><div><p class="eyebrow">CAMPAÑAS</p><h2>Publicidad cargada</h2></div><button id="refresh-ads" class="text-button" type="button">Actualizar</button></div><div id="ads-list" class="items"></div></section>
+        </div>
+      </section>
+    </section>
+    <footer>NOW LITORAL · Gualeguaychú, Entre Ríos</footer>
+  </main>
+</body>
+</html>
