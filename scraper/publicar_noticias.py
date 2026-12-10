@@ -118,7 +118,7 @@ def texto_normalizado(valor):
     return "".join(caracter for caracter in texto if unicodedata.category(caracter) != "Mn")
 
 
-def categorias_noticia(fuente, entrada, titulo, resumen):
+def categorias_noticia(fuente, entrada, titulo):
     categorias = list(categoria(fuente))
     etiquetas = entrada.get("tags", []) or []
     if isinstance(etiquetas, dict):
@@ -130,7 +130,7 @@ def categorias_noticia(fuente, entrada, titulo, resumen):
     )
     if any(texto_normalizado(valor) in ETIQUETAS_POLITICAS for valor in valores):
         categorias.append("Política")
-    if TERMINOS_POLITICOS.search(texto_normalizado(f"{titulo} {resumen}")):
+    if TERMINOS_POLITICOS.search(texto_normalizado(titulo)):
         categorias.append("Política")
     return list(dict.fromkeys(categorias))
 
@@ -246,7 +246,7 @@ def leer_fuente(fuente, ahora):
                     "titulo": titulo,
                     "medio": fuente["nombre"],
                     "publicado_en": publicada,
-                    "categorias": categorias_noticia(fuente, entrada, titulo, resumen),
+                    "categorias": categorias_noticia(fuente, entrada, titulo),
                     "resumen": resumen[:320],
                     "imagen": imagen_de_entrada(entrada),
                     "enlace": link,
