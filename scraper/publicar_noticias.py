@@ -94,6 +94,48 @@ def categoria(fuente):
     return CATEGORIAS.get(fuente.get("categoria", ""), ["Noticias"])
 
 
+def imagen_de_entrada(entrada):
+    """Toma una imagen que el propio feed adjunta; no rastrea páginas de notas."""
+    enlace = entrada.get("link", "")
+    for campo in ("media_thumbnail", "media_content", "enclosures", "image"):
+        valores = entrada.get(campo) or []
+        if isinstance(valores, dict):
+            valores = [valores]
+        for elemento in valores:
+            if not isinstance(elemento, dict):
+                continue
+            url = elemento.get("url") or elemento.get("href")
+            if not url:
+                continue
+            tipo = str(elemento.get("type") or "").lower()
+            medio = str(elemento.get("medium") or "").lower()
+            if tipo and not tipo.startswith("image/"):
+                continue
+            if medio and medio != "image":
+                continue
+            if campo == "enclosures" and not re.search(r"\.(?:avif|gif|jpe?g|png|webp)(?:[?#]|$)", str(url), re.I):
+                continue
+            candidato = urljoin(enlace, html.unescape(str(url).strip()))
+            if urlparse(candidato).scheme in ("http", "https"):
+                return candidato
+
+    for campo in ("content", "summary", "description"):
+        valor = entrada.get(campo) or ""
+        if isinstance(valor, list):
+            fragmentos = [str(x.get("value", "")) for x in valor if isinstance(x, dict)]
+        elif isinstance(valor, dict):
+            fragmentos = [str(valor.get("value", ""))]
+        else:
+            fragmentos = [str(valor)]
+        for fragmento in fragmentos:
+            match = re.search(r"(?is)<img\b[^>]*?\b(?:src|data-src|data-original)\s*=\s*(['\"])(.*?)\1", fragmento)
+            if match:
+                candidato = urljoin(enlace, html.unescape(match.group(2).strip()))
+                if urlparse(candidato).scheme in ("http", "https"):
+                    return candidato
+    return None
+
+
 def leer_fuente(fuente, ahora):
     urls = list(fuente.get("candidatos", []))
     urls += descubrir_feeds(fuente["home"])
@@ -132,6 +174,7 @@ def leer_fuente(fuente, ahora):
                     "publicado_en": publicada,
                     "categorias": categoria(fuente),
                     "resumen": resumen[:320],
+                    "imagen": imagen_de_entrada(entrada),
                     "enlace": link,
                 })
                 if len(items) >= MAX_POR_FUENTE:
