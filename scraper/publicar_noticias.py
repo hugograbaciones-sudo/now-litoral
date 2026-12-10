@@ -5,6 +5,7 @@ import html
 import json
 import re
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -92,6 +93,46 @@ def texto_plano(valor):
 
 def categoria(fuente):
     return CATEGORIAS.get(fuente.get("categoria", ""), ["Noticias"])
+
+
+ETIQUETAS_POLITICAS = {
+    "politica", "politica argentina", "politica internacional", "politics", "political",
+    "politics news", "gobierno", "government",
+}
+TERMINOS_POLITICOS = re.compile(
+    r"\b(?:politic[oa]s?|gobierno|gubernamental|presidente|presidencia|presidencial|"
+    r"milei|kirchner(?:ismo|ista|istas)?|cristina(?: fernandez)?|maximo kirchner|macri|"
+    r"kicillof|villarruel|bullrich|massa|larreta|sturzenegger|caputo|adorni|frigerio|bordet|"
+    r"bahl|ziliotto|insfran|llaryora|lousteau|pichetto|mayans|francos|menem|"
+    r"congreso|senado|senador(?:es|as)?|diputado(?:s|as)?|legislador(?:es|as)?|legislatura|"
+    r"oficialismo|oposicion|elecciones|electoral|balotaje|candidato(?:s|a|as)?|candidatura|"
+    r"votacion|escrutinio|urna|peronismo|libertari[oa]s?|dnu|decreto(?:s)?|veto|"
+    r"gabinete|ministro(?:s|as)?|jefatura de gabinete|gobernador(?:es|as)?|intendentes?|"
+    r"concejo deliberante|reforma (?:laboral|tributaria|constitucional|del estado)|presupuesto)\b",
+    re.IGNORECASE,
+)
+
+
+def texto_normalizado(valor):
+    texto = unicodedata.normalize("NFD", texto_plano(str(valor or "")).lower())
+    return "".join(caracter for caracter in texto if unicodedata.category(caracter) != "Mn")
+
+
+def categorias_noticia(fuente, entrada, titulo, resumen):
+    categorias = list(categoria(fuente))
+    etiquetas = entrada.get("tags", []) or []
+    if isinstance(etiquetas, dict):
+        etiquetas = [etiquetas]
+    valores = [entrada.get("category", "")]
+    valores.extend(
+        tag.get("term", "") if isinstance(tag, dict) else tag
+        for tag in etiquetas
+    )
+    if any(texto_normalizado(valor) in ETIQUETAS_POLITICAS for valor in valores):
+        categorias.append("Política")
+    if TERMINOS_POLITICOS.search(texto_normalizado(f"{titulo} {resumen}")):
+        categorias.append("Política")
+    return list(dict.fromkeys(categorias))
 
 
 def imagen_de_entrada(entrada):
@@ -199,12 +240,13 @@ def leer_fuente(fuente, ahora):
                 if not resumen and entrada.get("content"):
                     resumen = texto_plano(entrada.content[0].get("value", ""))
                 identidad = str(entrada.get("id") or link).strip()
+                titulo = texto_plano(entrada.get("title", ""))[:220] or "Noticia"
                 items.append({
                     "id": hashlib.sha1(identidad.encode("utf-8")).hexdigest(),
-                    "titulo": texto_plano(entrada.get("title", ""))[:220] or "Noticia",
+                    "titulo": titulo,
                     "medio": fuente["nombre"],
                     "publicado_en": publicada,
-                    "categorias": categoria(fuente),
+                    "categorias": categorias_noticia(fuente, entrada, titulo, resumen),
                     "resumen": resumen[:320],
                     "imagen": imagen_de_entrada(entrada),
                     "enlace": link,
